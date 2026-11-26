@@ -3,14 +3,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.database.connection import engine, Base
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    settings = get_settings()
-    if settings.DEBUG:
-        Base.metadata.create_all(bind=engine)
+    # Schema is managed exclusively by Alembic migrations, not create_all().
     yield
 
 

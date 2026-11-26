@@ -34,5 +34,5 @@ storage/results/*
 *.log
 
 # Alembic
-migrations/versions/*.py
 !migrations/versions/.gitkeep
+.kilo/
