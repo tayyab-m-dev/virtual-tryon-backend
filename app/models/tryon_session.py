@@ -28,6 +28,8 @@ class TryOnSession(TimestampMixin, Base):
         server_default="pending",
         index=True,
     )
+    # SHA-256 digest of a guest ownership token; NULL for registered-user sessions.
+    guest_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     user: Mapped["User | None"] = relationship(back_populates="sessions")
     uploaded_images: Mapped[list["UploadedImage"]] = relationship(

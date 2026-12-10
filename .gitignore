@@ -27,8 +27,12 @@ Thumbs.db
 # Storage (uploaded/generated images)
 storage/uploads/*
 storage/results/*
+storage/temp/*
+storage/product_images/*
 !storage/uploads/.gitkeep
 !storage/results/.gitkeep
+!storage/temp/.gitkeep
+!storage/product_images/.gitkeep
 
 # Logs
 *.log
@@ -36,3 +40,17 @@ storage/results/*
 # Alembic
 !migrations/versions/.gitkeep
 .kilo/
+# Deployment and sensitive files
+.env.*
+!.env.example
+*.pem
+*.key
+reset_admin_password.py
+
+# Frontend project (deployed separately on Vercel)
+/LA_FACON/
+/LA_FACON.zip
+
+# Original product image source files
+/project-images/
+/project-images.zip
