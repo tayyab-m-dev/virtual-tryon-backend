@@ -6,6 +6,7 @@ import warnings
 from PIL import Image, UnidentifiedImageError
 
 from app.core.config import get_settings
+from app.services.storage import upload_file
 from app.utils.file_utils import detect_format, safe_join
 
 settings = get_settings()
@@ -95,10 +96,9 @@ def process_and_store(
 ) -> str:
     """Validate, re-encode, and privately store an image. Returns the stored filename.
 
-    ``dest_dir`` selects the destination directory; when None it defaults to
-    ``UPLOAD_DIR`` (unchanged behavior for existing callers). Callers pass an
-    explicit server-side directory (e.g. PRODUCT_IMAGE_DIR); arbitrary client
-    paths are never accepted.
+    The file is written to ``dest_dir`` (default ``UPLOAD_DIR``) as a local
+    working copy, then uploaded to Supabase Storage. On Vercel these
+    directories must be under /tmp.
     """
     ext = _validate_extension(filename)
     _validate_size(len(data))
@@ -113,6 +113,7 @@ def process_and_store(
     clean_bytes = _reencode(img, save_format)
 
     target_dir = dest_dir if dest_dir is not None else settings.UPLOAD_DIR
+    os.makedirs(target_dir, exist_ok=True)
     stored_name = f"{uuid.uuid4().hex}.{_FORMAT_TO_EXT[save_format]}"
     target = safe_join(target_dir, stored_name)
     tmp = target + ".part"
@@ -120,8 +121,10 @@ def process_and_store(
         with open(tmp, "wb") as fh:
             fh.write(clean_bytes)
         os.replace(tmp, target)  # atomic, avoids overwriting/partial files
+        upload_file(target, f"{os.path.basename(target_dir)}/{stored_name}")
     except Exception:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        for path in (tmp, target):
+            if os.path.exists(path):
+                os.remove(path)
         raise
     return stored_name
