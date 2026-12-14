@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.database.connection import get_db
 from app.models.product_image import ProductImage
+from app.services.storage import ensure_local
 from app.utils.file_utils import safe_join
 
 router = APIRouter(prefix="/products", tags=["Product Images"])
@@ -27,21 +28,16 @@ _NOT_FOUND = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="image 
 
 
 def _resolve_product_image_path(stored_name: str) -> tuple[str, str]:
-    """Resolve a stored filename to a real path confined to PRODUCT_IMAGE_DIR.
-
-    Returns (real_path, media_type). Raises ValueError on any unsafe/invalid case;
-    callers translate failures into a generic 404.
-    """
+    """Resolve a stored filename to a real path confined to PRODUCT_IMAGE_DIR."""
     if not stored_name or os.path.isabs(stored_name):
         raise ValueError("invalid stored path")
     if not _STORED_NAME_RE.match(stored_name):
         raise ValueError("invalid stored filename")
     ext = stored_name.rsplit(".", 1)[1].lower()
-    if ext not in _MEDIA_TYPES:
-        raise ValueError("unsupported extension")
 
     base = os.path.realpath(settings.PRODUCT_IMAGE_DIR)
     joined = safe_join(base, stored_name)  # blocks .. and absolute paths
+    ensure_local(f"product_images/{stored_name}", joined)
     real = os.path.realpath(joined)
     if os.path.commonpath([base, real]) != base:
         raise ValueError("path escapes storage")

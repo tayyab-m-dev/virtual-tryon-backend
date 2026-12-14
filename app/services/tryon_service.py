@@ -9,6 +9,7 @@ from typing import Callable
 from PIL import Image
 
 from app.core.config import get_settings
+from app.services.storage import upload_file
 from app.utils.file_utils import safe_join
 
 settings = get_settings()
@@ -23,15 +24,7 @@ class ProcessingOutcome:
 
 
 class TryOnProcessor:
-    """Replaceable processing interface. Future FASHN module implements this.
-
-    Path arguments are ABSOLUTE private filesystem paths (never exposed via the
-    API). File ownership: the processor owns any temp/partial files it creates
-    and must remove them on failure; the endpoint owns cleanup of the final
-    result file. ``track`` is an optional callback the processor should call with
-    the absolute result path the instant the final file exists, so the endpoint
-    can clean it up even if processing fails before returning.
-    """
+    """Replaceable processing interface. Future FASHN module implements this."""
 
     def process(
         self,
@@ -44,11 +37,7 @@ class TryOnProcessor:
 
 
 class MockTryOnProcessor(TryOnProcessor):
-    """Mock processor: writes a real placeholder result file. No real AI.
-
-    Writes to a .part temp file and only promotes it to the final result file on
-    success, so a failure before returning leaves no orphaned result file.
-    """
+    """Mock processor: writes a grey placeholder result. No real AI."""
 
     def process(
         self,
@@ -61,15 +50,16 @@ class MockTryOnProcessor(TryOnProcessor):
         buf = io.BytesIO()
         Image.new("RGB", (512, 512), (210, 210, 210)).save(buf, format="PNG")
         name = f"{uuid.uuid4().hex}.png"
+        os.makedirs(settings.RESULTS_DIR, exist_ok=True)
         target = safe_join(settings.RESULTS_DIR, name)
         tmp = target + ".part"
         try:
             with open(tmp, "wb") as fh:
                 fh.write(buf.getvalue())
             os.replace(tmp, target)
-            # Register the final file for endpoint cleanup as soon as it exists.
             if track is not None:
                 track(target)
+            upload_file(target, f"results/{name}")
         except Exception:
             if os.path.exists(tmp):
                 os.remove(tmp)
@@ -81,6 +71,5 @@ class MockTryOnProcessor(TryOnProcessor):
 
 
 def get_processor() -> TryOnProcessor:
-    # Only "mock" is implemented; the interface lets FASHN drop in later without
-    # changing the API contract.
+    # Only "mock" is implemented.
     return MockTryOnProcessor()

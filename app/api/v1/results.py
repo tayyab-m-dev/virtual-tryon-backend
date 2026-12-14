@@ -11,13 +11,12 @@ from app.database.connection import get_db
 from app.models.generated_result import GeneratedResult
 from app.models.user import User
 from app.services.session_service import authorize_session
+from app.services.storage import ensure_local
 from app.utils.file_utils import safe_join
 
 router = APIRouter(prefix="/results", tags=["Results"])
 settings = get_settings()
 
-# Only these stored extensions are served, with explicit media types. The stored
-# name is server-generated, but we still refuse anything unexpected.
 _MEDIA_TYPES = {
     "jpg": "image/jpeg",
     "jpeg": "image/jpeg",
@@ -29,11 +28,7 @@ _NOT_FOUND = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="result
 
 
 def _resolve_result_path(stored_name: str) -> str:
-    """Resolve a stored filename to a real path confined to RESULTS_DIR.
-
-    Rejects absolute paths, traversal, symlink escapes, and non-regular files by
-    raising; callers translate any failure into a generic 404.
-    """
+    """Resolve a stored filename to a real path confined to RESULTS_DIR."""
     if not stored_name or os.path.isabs(stored_name):
         raise ValueError("invalid stored path")
     ext = os.path.splitext(stored_name)[1].lower().lstrip(".")
@@ -42,8 +37,8 @@ def _resolve_result_path(stored_name: str) -> str:
 
     base = os.path.realpath(settings.RESULTS_DIR)
     joined = safe_join(base, stored_name)  # blocks .. and absolute paths
+    ensure_local(f"results/{stored_name}", joined)
     real = os.path.realpath(joined)
-    # The fully-resolved path must stay inside the resolved storage directory.
     if os.path.commonpath([base, real]) != base:
         raise ValueError("path escapes storage")
     if os.path.islink(joined):
@@ -61,15 +56,10 @@ def get_result(
     x_guest_token: str | None = Header(default=None, alias="X-Guest-Token"),
 ) -> FileResponse:
     result = db.get(GeneratedResult, result_id)
-    if result is None:
-        raise _NOT_FOUND
-
-    # Only completed results are served; pending/failed are never exposed.
-    if result.status != "completed":
+    if result is None or result.status != "completed":
         raise _NOT_FOUND
 
     session = result.session
-    # Ownership via the existing service; UUID alone never grants access.
     if session is None or not authorize_session(session, current_user, x_guest_token):
         raise _NOT_FOUND
 
